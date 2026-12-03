@@ -108,7 +108,7 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
         }
     }
 
-    var favs by remember { mutableStateOf(store.favorites()) }
+    var favs by remember(refreshKey) { mutableStateOf(store.favorites()) }
     var sortNewest by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -116,6 +116,36 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var libTab by rememberSaveable { mutableStateOf(LibTab.SONGS) }
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var openList by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val db = remember { Db.get(context) }
+    var dbTick by remember { mutableIntStateOf(0) }
+    val playlists = remember(dbTick, tab) { db.playlists() }
+    val playlistId = openList?.removePrefix("p:")?.toLongOrNull()
+    val listSongs = remember(openList, songs, dbTick, tab) {
+        when {
+            openList == "recent" -> songs.sortedByDescending { it.added }.take(100)
+            openList == "top" -> resolveSongs(db.mostPlayed(), songs)
+            playlistId != null -> resolveSongs(db.items(playlistId), songs)
+            else -> emptyList()
+        }
+    }
+    val listTitle = when (openList) {
+        "recent" -> "المضافة حديثاً"
+        "top" -> "الأكثر تشغيلاً"
+        else -> playlists.firstOrNull { it.id == playlistId }?.name ?: "قائمة"
+    }
+    var adding by remember { mutableStateOf<AudioSong?>(null) }
+    val deleter = rememberSongDeleter { song ->
+        val c = ps.controller
+        if (c != null) {
+            for (i in c.mediaItemCount - 1 downTo 0) {
+                if (c.getMediaItemAt(i).mediaId == song.id.toString()) c.removeMediaItem(i)
+            }
+        }
+        if (favs.contains(song.id.toString())) removeFavorite(store, song.id)
+        refreshKey++
+    }
 
     val sorted = remember(songs, sortNewest) {
         if (sortNewest) songs.sortedByDescending { it.added } else songs.sortedBy { it.title.lowercase() }
@@ -127,9 +157,10 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
         val q = query.trim()
         if (q.isEmpty()) allGroups else allGroups.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) }
     }
-    val visible = remember(sorted, group, query, tab, favs) {
+    val visible = remember(sorted, group, query, tab, favs, listSongs) {
         val base = when {
             tab == 1 -> sorted.filter { favs.contains(it.id.toString()) }
+            tab == 2 -> listSongs
             group != null -> group.songs
             else -> sorted
         }
@@ -235,7 +266,7 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
                     if (ps.mediaId != null) {
                         MiniPlayer(ps, current, onOpen = { showFull = true })
                     }
-                    BottomBar(tab) { tab = it; openGroup = null }
+                    BottomBar(tab) { tab = it; openGroup = null; openList = null; query = "" }
                 }
             },
         ) { pad ->
@@ -249,28 +280,43 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
                             try { context.startActivity(i) } catch (_: Exception) { }
                         },
                     )
+                } else if (tab == 2 && openList == null) {
+                    PlaylistsScreen(
+                        playlists = playlists,
+                        onOpen = { openList = it; query = "" },
+                        onCreate = { db.create(it); dbTick++ },
+                        onRename = { id, name -> db.rename(id, name); dbTick++ },
+                        onDelete = { db.delete(it); dbTick++ },
+                    )
                 } else {
                     LibraryScreen(
-                        title = if (tab == 1) "المفضلة" else group?.title ?: libTab.label,
+                        title = if (tab == 1) "المفضلة" else if (tab == 2) listTitle else group?.title ?: libTab.label,
                         countText = if (groups != null) "العدد: ${groups.size}" else "${visible.size} أغنية",
                         libTab = if (tab == 0 && group == null) libTab else null,
                         onLibTab = { libTab = it; openGroup = null; query = "" },
                         groups = groups,
                         onGroup = { openGroup = it; query = "" },
-                        onBack = if (tab == 0 && group != null) ({ openGroup = null; query = "" }) else null,
-                        showSort = tab == 1 || grouping == LibTab.SONGS,
+                        onBack = if (tab == 0 && group != null) ({ openGroup = null; query = "" })
+                            else if (tab == 2) ({ openList = null; query = "" }) else null,
+                        showSort = tab == 1 || (tab == 0 && grouping == LibTab.SONGS),
                         query = query,
                         onQuery = { query = it },
                         sortNewest = sortNewest,
                         onSort = { sortNewest = it },
                         loaded = loaded,
-                        emptyText = if (tab == 1) "ما في أغاني مفضلة بعد. اضغط القلب بجانب أي أغنية." else "ما لقينا أغاني على الجهاز.",
+                        emptyText = if (tab == 2) "ما في أغاني بهاي القائمة بعد." else if (tab == 1) "ما في أغاني مفضلة بعد. اضغط القلب بجانب أي أغنية." else "ما لقينا أغاني على الجهاز.",
                         songs = visible,
                         playingId = ps.mediaId,
                         favs = favs,
                         onPlay = { idx -> play(visible, idx) },
                         onFav = { toggleFav(it) },
                         onQueueAdd = { song, next -> ps.controller?.enqueue(song, next) },
+                        actions = SongActions(
+                            addToPlaylist = { adding = it },
+                            share = { shareSong(context, it) },
+                            delete = deleter,
+                            removeFromPlaylist = if (tab == 2 && playlistId != null) ({ db.remove(playlistId, it); dbTick++ }) else null,
+                        ),
                         error = ps.error,
                     )
                 }
@@ -279,6 +325,19 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
 
         if (tab == 0 && group != null) {
             BackHandler { openGroup = null; query = "" }
+        }
+
+        if (tab == 2 && openList != null) {
+            BackHandler { openList = null; query = "" }
+        }
+
+        adding?.let { song ->
+            AddToPlaylistDialog(
+                playlists = playlists,
+                onDismiss = { adding = null },
+                onPick = { db.add(it, song); dbTick++; adding = null },
+                onCreate = { db.add(db.create(it), song); dbTick++; adding = null },
+            )
         }
 
         if (showFull && ps.mediaId != null) {
@@ -309,4 +368,10 @@ private fun displayName(context: Context, uri: Uri): String {
         null
     }
     return name ?: uri.lastPathSegment ?: "مقطع صوتي"
+}
+
+private fun removeFavorite(store: Store, id: Long) {
+    val next = HashSet(store.favorites())
+    next.remove(id.toString())
+    store.saveFavorites(next)
 }

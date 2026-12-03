@@ -44,6 +44,13 @@ import androidx.compose.ui.unit.sp
 
 // ───────────────────────── المكتبة ─────────────────────────
 
+class SongActions(
+    val addToPlaylist: (AudioSong) -> Unit,
+    val share: (AudioSong) -> Unit,
+    val delete: (AudioSong) -> Unit,
+    val removeFromPlaylist: ((AudioSong) -> Unit)?,
+)
+
 @Composable
 fun LibraryScreen(
     title: String,
@@ -66,6 +73,7 @@ fun LibraryScreen(
     onPlay: (Int) -> Unit,
     onFav: (Long) -> Unit,
     onQueueAdd: (AudioSong, Boolean) -> Unit,
+    actions: SongActions,
     error: String?,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -139,6 +147,10 @@ fun LibraryScreen(
                         onClick = { onPlay(songs.indexOf(song)) },
                         onFav = { onFav(song.id) },
                         onQueueAdd = { next -> onQueueAdd(song, next) },
+                        onAddToPlaylist = { actions.addToPlaylist(song) },
+                        onShare = { actions.share(song) },
+                        onDelete = { actions.delete(song) },
+                        onRemove = actions.removeFromPlaylist?.let { remove -> { remove(song) } },
                     )
                 }
                 item { Spacer(Modifier.height(8.dp)) }
@@ -167,7 +179,7 @@ private fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: () -> Unit, onFav: () -> Unit, onQueueAdd: (Boolean) -> Unit) {
+private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: () -> Unit, onFav: () -> Unit, onQueueAdd: (Boolean) -> Unit, onAddToPlaylist: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onRemove: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         color = C.Card,
@@ -206,7 +218,13 @@ private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: ()
                 IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "خيارات", tint = C.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("شغّل التالي") }, onClick = { menu = false; onQueueAdd(true) })
-                    DropdownMenuItem(text = { Text("أضف لقائمة التشغيل") }, onClick = { menu = false; onQueueAdd(false) })
+                    DropdownMenuItem(text = { Text("أضف للقائمة الحالية") }, onClick = { menu = false; onQueueAdd(false) })
+                    DropdownMenuItem(text = { Text("أضف إلى قائمة تشغيل") }, onClick = { menu = false; onAddToPlaylist() })
+                    if (onRemove != null) {
+                        DropdownMenuItem(text = { Text("إزالة من هذه القائمة") }, onClick = { menu = false; onRemove() })
+                    }
+                    DropdownMenuItem(text = { Text("مشاركة") }, onClick = { menu = false; onShare() })
+                    DropdownMenuItem(text = { Text("حذف من الجهاز", color = C.Red) }, onClick = { menu = false; onDelete() })
                 }
             }
         }

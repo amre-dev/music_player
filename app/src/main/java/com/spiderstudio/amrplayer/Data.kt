@@ -77,6 +77,9 @@ fun formatTime(ms: Long): String {
 class Store(context: Context) {
     private val sp = context.getSharedPreferences("amrplayer", Context.MODE_PRIVATE)
 
+    fun watch(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
+    fun unwatch(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(l)
+
     fun favorites(): Set<String> = HashSet(sp.getStringSet("favs", emptySet()) ?: emptySet())
     fun saveFavorites(s: Set<String>) { sp.edit().putStringSet("favs", HashSet(s)).apply() }
 
@@ -95,6 +98,18 @@ class Store(context: Context) {
     var shuffle: Boolean
         get() = sp.getBoolean("shuffle", false)
         set(v) { sp.edit().putBoolean("shuffle", v).apply() }
+    var speed: Float
+        get() = sp.getFloat("speed", 1f)
+        set(v) { sp.edit().putFloat("speed", v).apply() }
+    var audioSession: Int
+        get() = sp.getInt("audio_session", 0)
+        set(v) { sp.edit().putInt("audio_session", v).apply() }
+
+    /** مؤقّت النوم: 0 متوقف، -1 عند نهاية الأغنية، غير هيك وقت الإيقاف بالملي ثانية. */
+    var sleepAt: Long
+        get() = sp.getLong("sleep_at", 0L)
+        set(v) { sp.edit().putLong("sleep_at", v).apply() }
+
     var repeat: Int
         get() = sp.getInt("repeat", 0)
         set(v) { sp.edit().putInt("repeat", v).apply() }

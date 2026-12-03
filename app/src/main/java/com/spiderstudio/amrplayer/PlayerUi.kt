@@ -67,6 +67,11 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit) {
             icon = { Icon(AppIcons.Heart, contentDescription = null) },
             label = { Text("المفضلة") },
         )
+        NavigationBarItem(
+            selected = tab == 2, onClick = { onTab(2) }, colors = colors,
+            icon = { Icon(AppIcons.Lists, contentDescription = null) },
+            label = { Text("القوائم") },
+        )
     }
 }
 
@@ -128,7 +133,7 @@ fun FullPlayer(ps: PlayerState, song: AudioSong?, isFav: Boolean, onFav: () -> U
             }
         }
         Spacer(Modifier.weight(1f))
-        Art(song?.uri, song?.id ?: -1L, 260.dp, 24.dp)
+        Art(song?.uri, song?.id ?: -1L, 250.dp, 24.dp)
         Spacer(Modifier.weight(1f))
         Text(ps.title, color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
@@ -217,11 +222,7 @@ fun FullPlayer(ps: PlayerState, song: AudioSong?, isFav: Boolean, onFav: () -> U
             }
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onQueue, modifier = Modifier.height(48.dp)) {
-            Icon(AppIcons.Queue, null, tint = C.Teal)
-            Spacer(Modifier.width(8.dp))
-            Text("قائمة التشغيل (${ps.queue.size})", color = C.Text)
-        }
+        PlayerTools(ps, onQueue)
         Spacer(Modifier.height(18.dp))
     }
 }

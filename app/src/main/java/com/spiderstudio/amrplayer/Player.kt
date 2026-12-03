@@ -1,5 +1,6 @@
 package com.spiderstudio.amrplayer
 
+import androidx.compose.runtime.mutableFloatStateOf
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -35,6 +36,7 @@ class PlayerState {
     var error by mutableStateOf<String?>(null)
     var queue by mutableStateOf(emptyList<QueueEntry>())
     var index by mutableIntStateOf(0)
+    var speed by mutableFloatStateOf(1f)
 
     fun syncQueue(c: MediaController) {
         queue = (0 until c.mediaItemCount).map {
@@ -53,6 +55,7 @@ class PlayerState {
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
         index = c.currentMediaItemIndex
+        speed = c.playbackParameters.speed
     }
 }
 
@@ -65,6 +68,7 @@ fun toMediaItem(song: AudioSong): MediaItem =
                 .setTitle(song.title)
                 .setArtist(song.artist)
                 .setAlbumTitle(song.album)
+                .setArtworkUri(song.uri)
                 .build(),
         )
         .build()
