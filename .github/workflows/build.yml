@@ -1,4 +1,4 @@
-name: Build Files APK
+name: Build APK
 
 on:
   push:
@@ -53,9 +53,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk SpiderFiles.apk
+          cp app/build/outputs/apk/debug/app-debug.apk AmrPlayer.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest SpiderFiles.apk \
+          gh release create latest AmrPlayer.apk \
             --title "Latest build" \
             --notes "Build #${{ github.run_number }} (${{ github.sha }})" \
             --prerelease
