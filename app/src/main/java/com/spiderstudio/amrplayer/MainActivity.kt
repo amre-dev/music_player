@@ -1,7 +1,7 @@
 package com.spiderstudio.amrplayer
 
-import android.content.ContentUris
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 
 class MainActivity : ComponentActivity() {
     private var resumeTick by mutableIntStateOf(0)
-    private var openId by mutableStateOf<Long?>(null)
+    private var openUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,11 +25,11 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        if (savedInstanceState == null) openId = parseOpenId(intent)
+        if (savedInstanceState == null) openUri = parseOpenUri(intent)
         setContent {
             AmrPlayerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    AppRoot(resumeTick = resumeTick, openId = openId, onOpenHandled = { openId = null })
+                    AppRoot(resumeTick = resumeTick, openUri = openUri, onOpenHandled = { openUri = null })
                 }
             }
         }
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        parseOpenId(intent)?.let { openId = it }
+        parseOpenUri(intent)?.let { openUri = it }
     }
 
     override fun onResume() {
@@ -46,15 +46,6 @@ class MainActivity : ComponentActivity() {
         resumeTick++
     }
 
-    /** فتح ملف صوتي من تطبيق ثاني (مثل Amrtune): نقرأ رقم MediaStore إن وُجد. */
-    private fun parseOpenId(i: Intent?): Long? {
-        if (i?.action != Intent.ACTION_VIEW) return null
-        val data = i.data ?: return null
-        if (data.authority != "media") return null
-        return try {
-            ContentUris.parseId(data)
-        } catch (_: Exception) {
-            null
-        }
-    }
+    /** فتح ملف صوتي من تطبيق ثاني (Amrtune أو مدير الملفات). */
+    private fun parseOpenUri(i: Intent?): Uri? = if (i?.action == Intent.ACTION_VIEW) i.data else null
 }

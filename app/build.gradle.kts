@@ -12,8 +12,8 @@ android {
         applicationId = "com.spiderstudio.amrplayer"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.25"
     }
 
     // مفتاح debug ثابت (مرفوع بالمستودع) حتى تتحدّث النسخ فوق بعضها بدون حذف

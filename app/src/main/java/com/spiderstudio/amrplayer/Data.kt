@@ -13,6 +13,9 @@ data class AudioSong(
     val duration: Long,
     val added: Long,
     val uri: Uri,
+    val albumId: Long,
+    val folder: String,
+    val track: Int,
 )
 
 /** قراءة المكتبة من MediaStore فقط. أي فشل يرجّع قائمة فاضية بدل الانهيار. */
@@ -25,6 +28,9 @@ fun readSongs(context: Context): List<AudioSong> {
         MediaStore.Audio.Media.ALBUM,
         MediaStore.Audio.Media.DURATION,
         MediaStore.Audio.Media.DATE_ADDED,
+        MediaStore.Audio.Media.ALBUM_ID,
+        MediaStore.Audio.Media.RELATIVE_PATH,
+        MediaStore.Audio.Media.TRACK,
     )
     val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?)"
     val args = arrayOf("Music/%")
@@ -37,6 +43,9 @@ fun readSongs(context: Context): List<AudioSong> {
             val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val iDur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val iAlbumId = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val iPath = c.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+            val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 out += AudioSong(
@@ -47,6 +56,9 @@ fun readSongs(context: Context): List<AudioSong> {
                     duration = c.getLong(iDur),
                     added = c.getLong(iAdded),
                     uri = ContentUris.withAppendedId(collection, id),
+                    albumId = c.getLong(iAlbumId),
+                    folder = c.getString(iPath)?.trimEnd('/') ?: "",
+                    track = c.getInt(iTrack),
                 )
             }
         }
@@ -61,7 +73,7 @@ fun formatTime(ms: Long): String {
     return "%d:%02d".format(total / 60, total % 60)
 }
 
-/** تخزين خفيف محلي: المفضلة + آخر أغنية وموضعها. */
+/** تخزين خفيف محلي: المفضلة + آخر جلسة تشغيل (تكتبها الخدمة). */
 class Store(context: Context) {
     private val sp = context.getSharedPreferences("amrplayer", Context.MODE_PRIVATE)
 
@@ -74,4 +86,16 @@ class Store(context: Context) {
     var lastPos: Long
         get() = sp.getLong("last_pos", 0L)
         set(v) { sp.edit().putLong("last_pos", v).apply() }
+    var lastIndex: Int
+        get() = sp.getInt("last_index", -1)
+        set(v) { sp.edit().putInt("last_index", v).apply() }
+    var queue: List<Long>
+        get() = (sp.getString("queue", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
+        set(v) { sp.edit().putString("queue", v.joinToString(",")).apply() }
+    var shuffle: Boolean
+        get() = sp.getBoolean("shuffle", false)
+        set(v) { sp.edit().putBoolean("shuffle", v).apply() }
+    var repeat: Int
+        get() = sp.getInt("repeat", 0)
+        set(v) { sp.edit().putInt("repeat", v).apply() }
 }

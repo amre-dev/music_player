@@ -19,6 +19,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 
+data class QueueEntry(val mediaId: String, val title: String, val artist: String)
+
 /** حالة المشغّل كما تراها الواجهة (مصدرها MediaController). */
 class PlayerState {
     var controller by mutableStateOf<MediaController?>(null)
@@ -31,6 +33,15 @@ class PlayerState {
     var shuffle by mutableStateOf(false)
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     var error by mutableStateOf<String?>(null)
+    var queue by mutableStateOf(emptyList<QueueEntry>())
+    var index by mutableIntStateOf(0)
+
+    fun syncQueue(c: MediaController) {
+        queue = (0 until c.mediaItemCount).map {
+            val item = c.getMediaItemAt(it)
+            QueueEntry(item.mediaId, item.mediaMetadata.title?.toString() ?: "", item.mediaMetadata.artist?.toString() ?: "")
+        }
+    }
 
     fun sync(c: MediaController) {
         playing = c.isPlaying
@@ -41,6 +52,7 @@ class PlayerState {
         position = c.currentPosition.coerceAtLeast(0L)
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
+        index = c.currentMediaItemIndex
     }
 }
 
@@ -68,6 +80,7 @@ fun rememberPlayerState(context: Context): PlayerState {
                 val c = future.get()
                 c.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
+                        if (events.contains(Player.EVENT_TIMELINE_CHANGED)) state.syncQueue(c)
                         state.sync(c)
                     }
 
@@ -76,6 +89,7 @@ fun rememberPlayerState(context: Context): PlayerState {
                     }
                 })
                 state.controller = c
+                state.syncQueue(c)
                 state.sync(c)
             } catch (_: Exception) {
                 state.error = "تعذّر الاتصال بخدمة التشغيل"
@@ -87,4 +101,17 @@ fun rememberPlayerState(context: Context): PlayerState {
         }
     }
     return state
+}
+
+/** إضافة للقائمة الحالية: بعد الأغنية الشغالة مباشرة أو بآخر القائمة. */
+fun MediaController.enqueue(song: AudioSong, next: Boolean) {
+    val item = toMediaItem(song)
+    if (mediaItemCount == 0) {
+        setMediaItem(item)
+        prepare()
+    } else if (next) {
+        addMediaItem(currentMediaItemIndex + 1, item)
+    } else {
+        addMediaItem(item)
+    }
 }
