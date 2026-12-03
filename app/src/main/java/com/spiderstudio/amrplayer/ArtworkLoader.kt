@@ -14,6 +14,8 @@ import java.util.concurrent.Executors
 class ArtworkLoader(private val context: Context) : BitmapLoader {
     private val executor = Executors.newSingleThreadExecutor()
 
+    override fun supportsMimeType(mimeType: String): Boolean = mimeType.startsWith("image/")
+
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = load {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
