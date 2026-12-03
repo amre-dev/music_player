@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Files APK
 
 on:
   push:
@@ -37,16 +37,25 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee build.log
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          echo "### Build errors" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^e: |error:|What went wrong' -A2 build.log | head -80 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish APK to Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk AmrPlayer.apk
+          cp app/build/outputs/apk/debug/app-debug.apk SpiderFiles.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest AmrPlayer.apk \
+          gh release create latest SpiderFiles.apk \
             --title "Latest build" \
             --notes "Build #${{ github.run_number }} (${{ github.sha }})" \
             --prerelease
-            
