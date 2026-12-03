@@ -1,5 +1,14 @@
 package com.spiderstudio.amrplayer
 
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -63,8 +72,11 @@ fun LibraryScreen(
     showSort: Boolean,
     query: String,
     onQuery: (String) -> Unit,
-    sortNewest: Boolean,
-    onSort: (Boolean) -> Unit,
+    sortMode: SortMode,
+    onSort: (SortMode) -> Unit,
+    cards: Boolean,
+    onCards: (Boolean) -> Unit,
+    onPlayAll: (Boolean) -> Unit,
     loaded: Boolean,
     emptyText: String,
     songs: List<AudioSong>,
@@ -112,13 +124,15 @@ fun LibraryScreen(
             }
             Spacer(Modifier.height(4.dp))
         }
-        if (showSort) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("الاسم", !sortNewest) { onSort(false) }
-                Pill("المضافة حديثاً", sortNewest) { onSort(true) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterButton(sortMode, onSort, cards, onCards, showSort)
+            Spacer(Modifier.weight(1f))
+            if (groups == null && songs.isNotEmpty()) {
+                Pill("تشغيل الكل", false) { onPlayAll(false) }
+                Pill("خلط", false) { onPlayAll(true) }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         if (error != null) {
             Text(error, color = C.Red, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -132,29 +146,140 @@ fun LibraryScreen(
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(emptyText, color = C.Muted, textAlign = TextAlign.Center)
             }
-        } else if (groups != null) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                items(groups, key = { it.key }) { g -> GroupRow(g) { onGroup(g.key) } }
-                item { Spacer(Modifier.height(8.dp)) }
+        } else if (cards) {
+            val artSize = ((LocalConfiguration.current.screenWidthDp - 32 - 10) / 2 - 16).dp
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (groups != null) {
+                    gridItems(groups, key = { it.key }) { g -> GroupCard(g, artSize) { onGroup(g.key) } }
+                } else {
+                    gridItemsIndexed(songs, key = { _, song -> song.id }) { i, song ->
+                        SongCard(
+                            song = song,
+                            artSize = artSize,
+                            playing = playingId == song.id.toString(),
+                            fav = favs.contains(song.id.toString()),
+                            onClick = { onPlay(i) },
+                            onFav = { onFav(song.id) },
+                            menu = { SongMenu(song, onQueueAdd, actions) },
+                        )
+                    }
+                }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                items(songs, key = { it.id }) { song ->
-                    SongRow(
-                        song = song,
-                        playing = playingId == song.id.toString(),
-                        fav = favs.contains(song.id.toString()),
-                        onClick = { onPlay(songs.indexOf(song)) },
-                        onFav = { onFav(song.id) },
-                        onQueueAdd = { next -> onQueueAdd(song, next) },
-                        onAddToPlaylist = { actions.addToPlaylist(song) },
-                        onShare = { actions.share(song) },
-                        onDelete = { actions.delete(song) },
-                        onRemove = actions.removeFromPlaylist?.let { remove -> { remove(song) } },
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 8.dp), modifier = Modifier.fillMaxSize()) {
+                if (groups != null) {
+                    items(groups, key = { it.key }) { g -> GroupRow(g) { onGroup(g.key) } }
+                } else {
+                    itemsIndexed(songs, key = { _, song -> song.id }) { i, song ->
+                        SongRow(
+                            song = song,
+                            playing = playingId == song.id.toString(),
+                            fav = favs.contains(song.id.toString()),
+                            onClick = { onPlay(i) },
+                            onFav = { onFav(song.id) },
+                            menu = { SongMenu(song, onQueueAdd, actions) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** كل خيارات العرض والفرز بزر واحد، والاختيار بينحفظ. */
+@Composable
+private fun FilterButton(sortMode: SortMode, onSort: (SortMode) -> Unit, cards: Boolean, onCards: (Boolean) -> Unit, showSort: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val view = if (cards) "بطاقات" else "قائمة"
+    Box {
+        Pill(if (showSort) "العرض: $view · ${sortMode.label}" else "العرض: $view", true) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuChoice("عرض بطاقات", cards) { open = false; onCards(true) }
+            MenuChoice("عرض قائمة", !cards) { open = false; onCards(false) }
+            if (showSort) {
+                HorizontalDivider()
+                SortMode.entries.forEach { m -> MenuChoice("ترتيب حسب ${m.label}", m == sortMode) { open = false; onSort(m) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuChoice(text: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, color = if (selected) C.Teal else C.Text) },
+        trailingIcon = { if (selected) Text("✓", color = C.Teal) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun SongMenu(song: AudioSong, onQueueAdd: (AudioSong, Boolean) -> Unit, actions: SongActions) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "خيارات", tint = C.Muted) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("شغّل التالي") }, onClick = { menu = false; onQueueAdd(song, true) })
+            DropdownMenuItem(text = { Text("أضف للقائمة الحالية") }, onClick = { menu = false; onQueueAdd(song, false) })
+            DropdownMenuItem(text = { Text("أضف إلى قائمة تشغيل") }, onClick = { menu = false; actions.addToPlaylist(song) })
+            actions.removeFromPlaylist?.let { remove ->
+                DropdownMenuItem(text = { Text("إزالة من هذه القائمة") }, onClick = { menu = false; remove(song) })
+            }
+            DropdownMenuItem(text = { Text("مشاركة") }, onClick = { menu = false; actions.share(song) })
+            DropdownMenuItem(text = { Text("حذف من الجهاز", color = C.Red) }, onClick = { menu = false; actions.delete(song) })
+        }
+    }
+}
+
+@Composable
+private fun SongCard(song: AudioSong, artSize: Dp, playing: Boolean, fav: Boolean, onClick: () -> Unit, onFav: () -> Unit, menu: @Composable () -> Unit) {
+    Surface(
+        color = C.Card,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) C.Teal else C.Border),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            Art(song.uri, song.id, artSize, 14.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(song.title, color = if (playing) C.Teal else C.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, color = C.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (song.duration > 0) formatTime(song.duration) else "", color = C.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = onFav) {
+                    Icon(
+                        if (fav) AppIcons.Heart else AppIcons.HeartOutline,
+                        contentDescription = if (fav) "إزالة من المفضلة" else "إضافة للمفضلة",
+                        tint = if (fav) C.Teal else C.Muted,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                item { Spacer(Modifier.height(8.dp)) }
+                menu()
             }
+        }
+    }
+}
+
+@Composable
+private fun GroupCard(group: SongGroup, artSize: Dp, onClick: () -> Unit) {
+    val first = group.songs.first()
+    Surface(
+        color = C.Card,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, C.Border),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            Art(first.uri, first.id, artSize, 14.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(group.title, color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${group.songs.size} أغنية", color = C.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -179,8 +304,7 @@ private fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: () -> Unit, onFav: () -> Unit, onQueueAdd: (Boolean) -> Unit, onAddToPlaylist: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onRemove: (() -> Unit)?) {
-    var menu by remember { mutableStateOf(false) }
+private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: () -> Unit, onFav: () -> Unit, menu: @Composable () -> Unit) {
     Surface(
         color = C.Card,
         shape = RoundedCornerShape(18.dp),
@@ -214,19 +338,7 @@ private fun SongRow(song: AudioSong, playing: Boolean, fav: Boolean, onClick: ()
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "خيارات", tint = C.Muted) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("شغّل التالي") }, onClick = { menu = false; onQueueAdd(true) })
-                    DropdownMenuItem(text = { Text("أضف للقائمة الحالية") }, onClick = { menu = false; onQueueAdd(false) })
-                    DropdownMenuItem(text = { Text("أضف إلى قائمة تشغيل") }, onClick = { menu = false; onAddToPlaylist() })
-                    if (onRemove != null) {
-                        DropdownMenuItem(text = { Text("إزالة من هذه القائمة") }, onClick = { menu = false; onRemove() })
-                    }
-                    DropdownMenuItem(text = { Text("مشاركة") }, onClick = { menu = false; onShare() })
-                    DropdownMenuItem(text = { Text("حذف من الجهاز", color = C.Red) }, onClick = { menu = false; onDelete() })
-                }
-            }
+            menu()
         }
     }
 }

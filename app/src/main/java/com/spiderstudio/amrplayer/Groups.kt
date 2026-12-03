@@ -1,5 +1,14 @@
 package com.spiderstudio.amrplayer
 
+enum class SortMode(val label: String) { NAME("الاسم"), NEWEST("المضافة حديثاً"), ARTIST("الفنان"), DURATION("المدة") }
+
+fun sortSongs(songs: List<AudioSong>, mode: SortMode): List<AudioSong> = when (mode) {
+    SortMode.NAME -> songs.sortedBy { it.title.lowercase() }
+    SortMode.NEWEST -> songs.sortedByDescending { it.added }
+    SortMode.ARTIST -> songs.sortedWith(compareBy<AudioSong> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+    SortMode.DURATION -> songs.sortedByDescending { it.duration }
+}
+
 /** تجميع المكتبة: ألبومات / فنانين / مجلدات. */
 enum class LibTab(val label: String) { SONGS("الأغاني"), ALBUMS("الألبومات"), ARTISTS("الفنانين"), FOLDERS("المجلدات") }
 

@@ -30,7 +30,9 @@ import kotlinx.coroutines.withContext
 
 // ───────────────────────── الغلاف ─────────────────────────
 
-private val artCache = LruCache<String, ImageBitmap>(80)
+private val artCache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+}
 private val artMissing = HashSet<String>()
 
 private fun loadArt(ctx: Context, uri: Uri, id: Long, px: Int): ImageBitmap? {

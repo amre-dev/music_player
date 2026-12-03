@@ -1,5 +1,11 @@
 package com.spiderstudio.amrplayer
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -10,12 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.toMutableStateList
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
@@ -54,53 +55,33 @@ import androidx.compose.ui.unit.sp
 fun QueueScreen(ps: PlayerState, songsById: Map<String, AudioSong>, onClose: () -> Unit) {
     val c = ps.controller
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ps.index.coerceAtLeast(0))
-    // نسخة محلية بنرتّبها أثناء السحب، وبنبعت النقلة للمشغّل عند الإفلات
-    val rows = remember(ps.queue) { ps.queue.mapIndexed { i, e -> i to e }.toMutableStateList() }
-    var dragKey by remember(rows) { mutableStateOf<Int?>(null) }
-    var dragOffset by remember(rows) { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
+    // أثناء السحب القائمة ثابتة، وخط يبيّن وين رح تنزل الأغنية
+    var dragFrom by remember(ps.queue) { mutableStateOf<Int?>(null) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
 
-    fun swapIfNeeded() {
-        val key = dragKey ?: return
+    /** مكان الإدراج: قبل الأغنية اللي تحت الإصبع، أو بآخر القائمة. */
+    fun insertionPoint(): Int? {
         val visible = listState.layoutInfo.visibleItemsInfo
-        val me = visible.firstOrNull { it.key == key } ?: return
-        val from = rows.indexOfFirst { it.first == key }
-        if (from != me.index) return // لسا ما انعاد رسم القائمة
-        val center = me.offset + dragOffset + me.size / 2
-        val target = visible.firstOrNull { it.index != from && it.index < rows.size && center >= it.offset && center <= it.offset + it.size } ?: return
-        val first = listState.firstVisibleItemIndex
-        val firstOffset = listState.firstVisibleItemScrollOffset
-        rows.add(target.index, rows.removeAt(from))
-        dragOffset -= (target.offset - me.offset)
-        if (from == first || target.index == first) scope.launch { listState.scrollToItem(first, firstOffset) }
+        val last = visible.lastOrNull() ?: return null
+        if (fingerY > last.offset + last.size) return last.index + 1
+        return (visible.firstOrNull { fingerY <= it.offset + it.size } ?: last).index
     }
 
     fun drop() {
-        val key = dragKey ?: return
-        val to = rows.indexOfFirst { it.first == key }
-        dragKey = null
-        dragOffset = 0f
-        if (to >= 0 && to != key) c?.moveMediaItem(key, to)
+        val from = dragFrom ?: return
+        val before = insertionPoint()
+        dragFrom = null
+        if (before == null) return
+        val to = if (from < before) before - 1 else before
+        if (to != from) c?.moveMediaItem(from, to)
     }
 
     // تمرير تلقائي لما توصل لحافة القائمة
-    LaunchedEffect(dragKey) {
-        while (dragKey != null) {
-            val info = listState.layoutInfo
-            val me = info.visibleItemsInfo.firstOrNull { it.key == dragKey }
-            if (me != null) {
-                val top = me.offset + dragOffset
-                val bottom = top + me.size
-                val step = when {
-                    top < info.viewportStartOffset -> -18f
-                    bottom > info.viewportEndOffset -> 18f
-                    else -> 0f
-                }
-                if (step != 0f) {
-                    dragOffset += listState.scrollBy(step)
-                    swapIfNeeded()
-                }
-            }
+    LaunchedEffect(dragFrom) {
+        while (dragFrom != null) {
+            val height = listState.layoutInfo.viewportSize.height
+            val edge = height * 0.1f
+            if (fingerY < edge) listState.scrollBy(-18f) else if (fingerY > height - edge) listState.scrollBy(18f)
             delay(16)
         }
     }
@@ -114,37 +95,23 @@ fun QueueScreen(ps: PlayerState, songsById: Map<String, AudioSong>, onClose: () 
         if (ps.shuffle) {
             Text("الخلط مفعّل: ترتيب التشغيل مختلف عن الترتيب الظاهر.", color = C.Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
+        Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(rows, key = { _, row -> row.first }) { i, row ->
-                val (original, entry) = row
-                val playing = original == ps.index
-                val dragging = dragKey == original
+            itemsIndexed(ps.queue) { i, entry ->
+                val playing = i == ps.index
                 val song = songsById[entry.mediaId]
                 Surface(
-                    color = if (dragging) C.Card2 else C.Card,
+                    color = if (dragFrom == i) C.Card2 else C.Card,
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, if (playing) C.Teal else C.Border),
-                    modifier = (if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset } else Modifier.animateItem())
-                        .fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
+                    modifier = Modifier.fillMaxWidth().alpha(if (dragFrom == i) 0.45f else 1f).clip(RoundedCornerShape(18.dp)).clickable {
                         c?.let { it.seekTo(i, 0L); it.prepare(); it.play() }
                     },
                 ) {
                     Row(Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(48.dp).pointerInput(rows, original) {
-                                detectDragGestures(
-                                    onDragStart = { dragKey = original; dragOffset = 0f },
-                                    onDragEnd = { drop() },
-                                    onDragCancel = { drop() },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffset += amount.y
-                                        swapIfNeeded()
-                                    },
-                                )
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(AppIcons.Drag, "اسحب لإعادة الترتيب", tint = C.Muted) }
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Icon(AppIcons.Drag, "اسحب لإعادة الترتيب", tint = C.Muted)
+                        }
                         Art(song?.uri, song?.id ?: -1L, 40.dp, 10.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -157,6 +124,45 @@ fun QueueScreen(ps: PlayerState, songsById: Map<String, AudioSong>, onClose: () 
                     }
                 }
             }
+        }
+        // شريط السحب فوق المقابض: برّا القائمة حتى ما ينقطع السحب أثناء التمرير
+        Box(
+            Modifier.align(Alignment.CenterStart).width(52.dp).fillMaxHeight().pointerInput(ps.queue) {
+                detectDragGestures(
+                    onDragStart = { start ->
+                        fingerY = start.y
+                        dragFrom = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { start.y >= it.offset && start.y <= it.offset + it.size }?.index
+                    },
+                    onDragEnd = { drop() },
+                    onDragCancel = { dragFrom = null },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        fingerY += amount.y
+                    },
+                )
+            },
+        )
+        val from = dragFrom
+        if (from != null) {
+            val before = insertionPoint()
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val lineY = visible.firstOrNull { it.index == before }?.let { it.offset - 6 }
+                ?: visible.lastOrNull()?.let { it.offset + it.size }
+            if (lineY != null) {
+                Box(Modifier.offset { IntOffset(0, lineY.coerceAtLeast(0)) }.fillMaxWidth().height(4.dp).background(C.Teal, CircleShape))
+            }
+            ps.queue.getOrNull(from)?.let { dragged ->
+                Surface(
+                    color = C.Card2,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, C.Teal),
+                    modifier = Modifier.offset { IntOffset(0, fingerY.toInt() + 24) }.padding(horizontal = 40.dp).fillMaxWidth(),
+                ) {
+                    Text(dragged.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
         }
     }
 }

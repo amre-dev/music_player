@@ -98,6 +98,16 @@ class Store(context: Context) {
     var shuffle: Boolean
         get() = sp.getBoolean("shuffle", false)
         set(v) { sp.edit().putBoolean("shuffle", v).apply() }
+    var sortMode: SortMode
+        get() = SortMode.entries.getOrElse(sp.getInt("sort_mode", 0)) { SortMode.NAME }
+        set(v) { sp.edit().putInt("sort_mode", v.ordinal).apply() }
+    var cards: Boolean
+        get() = sp.getBoolean("view_cards", true)
+        set(v) { sp.edit().putBoolean("view_cards", v).apply() }
+    var libTab: LibTab
+        get() = LibTab.entries.getOrElse(sp.getInt("lib_tab", 0)) { LibTab.SONGS }
+        set(v) { sp.edit().putInt("lib_tab", v.ordinal).apply() }
+
     var speed: Float
         get() = sp.getFloat("speed", 1f)
         set(v) { sp.edit().putFloat("speed", v).apply() }

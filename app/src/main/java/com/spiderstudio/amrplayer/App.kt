@@ -109,12 +109,13 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
     }
 
     var favs by remember(refreshKey) { mutableStateOf(store.favorites()) }
-    var sortNewest by rememberSaveable { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(store.sortMode) }
+    var cards by remember { mutableStateOf(store.cards) }
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFull by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
-    var libTab by rememberSaveable { mutableStateOf(LibTab.SONGS) }
+    var libTab by remember { mutableStateOf(store.libTab) }
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var openList by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -147,9 +148,7 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
         refreshKey++
     }
 
-    val sorted = remember(songs, sortNewest) {
-        if (sortNewest) songs.sortedByDescending { it.added } else songs.sortedBy { it.title.lowercase() }
-    }
+    val sorted = remember(songs, sortMode) { sortSongs(songs, sortMode) }
     val grouping = if (tab == 0) libTab else LibTab.SONGS
     val allGroups = remember(songs, grouping) { groupSongs(songs, grouping) }
     val group = allGroups.firstOrNull { it.key == openGroup }
@@ -157,11 +156,12 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
         val q = query.trim()
         if (q.isEmpty()) allGroups else allGroups.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) }
     }
-    val visible = remember(sorted, group, query, tab, favs, listSongs) {
+    val visible = remember(sorted, group, query, tab, favs, listSongs, sortMode) {
         val base = when {
             tab == 1 -> sorted.filter { favs.contains(it.id.toString()) }
             tab == 2 -> listSongs
-            group != null -> group.songs
+            // داخل الألبوم نحافظ على ترتيب المقاطع
+            group != null -> if (grouping == LibTab.ALBUMS) group.songs else sortSongs(group.songs, sortMode)
             else -> sorted
         }
         val q = query.trim()
@@ -293,16 +293,24 @@ fun AppRoot(resumeTick: Int, openUri: Uri?, onOpenHandled: () -> Unit) {
                         title = if (tab == 1) "المفضلة" else if (tab == 2) listTitle else group?.title ?: libTab.label,
                         countText = if (groups != null) "العدد: ${groups.size}" else "${visible.size} أغنية",
                         libTab = if (tab == 0 && group == null) libTab else null,
-                        onLibTab = { libTab = it; openGroup = null; query = "" },
+                        onLibTab = { libTab = it; store.libTab = it; openGroup = null; query = "" },
                         groups = groups,
                         onGroup = { openGroup = it; query = "" },
                         onBack = if (tab == 0 && group != null) ({ openGroup = null; query = "" })
                             else if (tab == 2) ({ openList = null; query = "" }) else null,
-                        showSort = tab == 1 || (tab == 0 && grouping == LibTab.SONGS),
+                        showSort = tab == 1 || (tab == 0 && (grouping == LibTab.SONGS || (group != null && grouping != LibTab.ALBUMS))),
                         query = query,
                         onQuery = { query = it },
-                        sortNewest = sortNewest,
-                        onSort = { sortNewest = it },
+                        sortMode = sortMode,
+                        onSort = { sortMode = it; store.sortMode = it },
+                        cards = cards,
+                        onCards = { cards = it; store.cards = it },
+                        onPlayAll = { shuffle ->
+                            ps.controller?.let { c ->
+                                c.shuffleModeEnabled = shuffle
+                                play(visible, if (shuffle) visible.indices.randomOrNull() ?: 0 else 0)
+                            }
+                        },
                         loaded = loaded,
                         emptyText = if (tab == 2) "ما في أغاني بهاي القائمة بعد." else if (tab == 1) "ما في أغاني مفضلة بعد. اضغط القلب بجانب أي أغنية." else "ما لقينا أغاني على الجهاز.",
                         songs = visible,
